@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BGauss CPS LDR Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0f18;--bg2:#13162a;--bg3:#1a1d2e;--card:#1e2138;
+  --border:#2a2d45;--border2:#343755;
+  --text:#e2e8f0;--text2:#94a3b8;--text3:#64748b;
+  --accent:#6366f1;--accent2:#818cf8;
+  --green:#22c55e;--green2:#16a34a;
+  --amber:#f59e0b;--red:#ef4444;--blue:#3b82f6;--teal:#14b8a6;
+}
+html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;background:var(--bg);color:var(--text)}
+#root{height:100%}
+
+/* Auth */
+.auth-wrap{display:flex;align-items:center;justify-content:center;min-height:100vh;background:var(--bg)}
+.auth-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:40px;width:360px}
+.auth-logo{display:flex;align-items:center;gap:10px;margin-bottom:24px}
+.auth-logo-icon{width:40px;height:40px;background:var(--accent);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff}
+.auth-title{font-size:18px;font-weight:700}
+.auth-subtitle{font-size:12px;color:var(--text2)}
+.form-label{display:block;font-size:11px;font-weight:600;color:var(--text2);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px}
+.form-input{width:100%;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-size:13px;outline:none;transition:border .15s}
+.form-input:focus{border-color:var(--accent)}
+.form-group{margin-bottom:16px}
+.btn-primary{width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;font-weight:600;cursor:pointer;transition:opacity .15s}
+.btn-primary:hover{opacity:.9}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.auth-error{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:10px 12px;color:#fca5a5;font-size:12px;margin-bottom:16px}
+
+/* Layout */
+.app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.header{background:var(--bg2);border-bottom:1px solid var(--border);padding:10px 20px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.header-logo{display:flex;align-items:center;gap:8px}
+.header-logo-icon{width:32px;height:32px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex-shrink:0}
+.header-brand{font-size:14px;font-weight:700;letter-spacing:-.2px}
+.header-sub{font-size:11px;color:var(--text2)}
+.header-spacer{flex:1}
+.header-meta{font-size:11px;color:var(--text3)}
+.btn-sm{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:5px 10px;color:var(--text2);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;transition:all .15s;white-space:nowrap}
+.btn-sm:hover{background:var(--border);color:var(--text)}
+.btn-sm.green{background:var(--green2);border-color:var(--green2);color:#fff}
+.btn-sm.green:hover{opacity:.85}
+.btn-sm.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn-sm.blue:hover{opacity:.85}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-admin{background:rgba(99,102,241,.2);color:var(--accent2)}
+.badge-viewer{background:rgba(20,184,166,.2);color:var(--teal)}
+.badge-client{background:rgba(245,158,11,.2);color:var(--amber)}
+
+/* Filter bar */
+.filter-bar{background:var(--bg2);border-bottom:1px solid var(--border);padding:7px 20px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex-shrink:0}
+.filter-label{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
+.filter-sep{width:1px;height:18px;background:var(--border2);margin:0 2px}
+.toggle-group{display:flex;background:var(--bg3);border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.toggle-btn{padding:4px 10px;font-size:12px;cursor:pointer;color:var(--text2);border:none;background:transparent;transition:all .15s;white-space:nowrap}
+.toggle-btn.active{background:var(--accent);color:#fff}
+.toggle-btn:not(.active):hover{background:var(--border);color:var(--text)}
+
+/* Tab bar */
+.tab-bar{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 20px;display:flex;gap:0;overflow-x:auto;flex-shrink:0}
+.tab-btn{padding:9px 13px;font-size:12px;font-weight:500;color:var(--text2);background:transparent;border:none;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;transition:all .15s}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--accent2);border-bottom-color:var(--accent)}
+
+/* Stats strip */
+.stats-strip{background:var(--bg2);border-bottom:1px solid var(--border);padding:5px 20px;display:flex;gap:20px;font-size:12px;flex-shrink:0;align-items:center}
+
+/* Content */
+.content{flex:1;overflow:auto;padding:14px 20px}
+
+/* KPI */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.kpi-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px}
+.kpi-label{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.kpi-value{font-size:26px;font-weight:700;line-height:1}
+.kpi-sub{font-size:11px;color:var(--text2);margin-top:4px}
+
+/* Tables */
+.table-wrap{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.table-header{padding:11px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.table-title{font-size:13px;font-weight:600}
+.table-actions{display:flex;gap:6px;align-items:center}
+.table-container{overflow-x:auto;max-height:calc(100vh - 320px)}
+table{width:100%;border-collapse:collapse}
+thead th{background:var(--bg3);padding:7px 10px;text-align:right;font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;position:sticky;top:0;z-index:1}
+thead th.left{text-align:left}
+tbody tr{border-bottom:1px solid var(--border)}
+tbody tr:last-child{border-bottom:none}
+tbody tr:hover{background:rgba(255,255,255,.025)}
+tbody td{padding:7px 10px;text-align:right;font-size:12px;white-space:nowrap}
+tbody td.left{text-align:left}
+tfoot tr{border-top:2px solid var(--border2)}
+tfoot td{padding:7px 10px;text-align:right;font-size:12px;font-weight:700;background:var(--bg3)}
+tfoot td.left{text-align:left}
+.text-green{color:var(--green)}
+.text-amber{color:var(--amber)}
+.text-red{color:var(--red)}
+.text-accent{color:var(--accent2)}
+.text-dim{color:var(--text3)}
+.text-teal{color:var(--teal)}
+
+/* Sync/Pending screens */
+.sync-screen{display:flex;align-items:center;justify-content:center;flex:1;flex-direction:column;gap:14px}
+.sync-spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sync-msg{color:var(--text2);font-size:13px}
+.pending-screen{display:flex;align-items:center;justify-content:center;flex:1;flex-direction:column;gap:10px}
+.pending-icon{font-size:44px}
+.pending-title{font-size:18px;font-weight:600}
+.pending-sub{font-size:13px;color:var(--text2);max-width:320px;text-align:center;line-height:1.5}
+
+/* Section */
+.section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px}
+.section-title{font-size:13px;font-weight:600}
+.section-actions{display:flex;gap:6px;align-items:center}
+
+/* Search */
+.search-input{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:5px 10px;color:var(--text);font-size:12px;outline:none;width:180px}
+.search-input:focus{border-color:var(--accent)}
+.search-input::placeholder{color:var(--text3)}
+
+/* Pivot config */
+.pivot-config{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.pivot-config label{font-size:12px;font-weight:600;color:var(--text2);margin-right:6px}
+.pivot-select{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:5px 8px;color:var(--text);font-size:12px;outline:none;cursor:pointer}
+
+/* Multi-select */
+.ms-wrap{position:relative}
+.ms-trigger{background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:4px 8px;color:var(--text);font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;max-width:160px;user-select:none;overflow:hidden}
+.ms-trigger:hover{border-color:var(--accent)}
+.ms-trigger-text{overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.ms-dropdown{position:absolute;top:calc(100% + 4px);left:0;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:4px 0;z-index:200;min-width:160px;max-height:220px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.ms-item{padding:5px 11px;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px}
+.ms-item:hover{background:rgba(255,255,255,.05)}
+.ms-all{border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:2px;font-weight:600;color:var(--text2)}
+.ms-check{width:13px;height:13px;border:1.5px solid var(--border2);border-radius:3px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:9px;color:#fff}
+.ms-check.on{background:var(--accent);border-color:var(--accent)}
+.overlay{position:fixed;inset:0;z-index:199}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--text3)}
+
+/* Info box */
+.info-box{margin-top:10px;padding:10px 14px;background:var(--card);border:1px solid var(--border);border-radius:8px;font-size:12px;color:var(--text2);line-height:1.5}
+
+/* Two-col grid */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:900px){.two-col{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+'use strict';
+const {createElement:ce,useState,useEffect,useMemo,useCallback,useRef,Fragment}=React;
+
+/* ═══════════════════════════════════════════
+   CONFIG — update these before deploying
+   ═══════════════════════════════════════════ */
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyBaWZz8Y3RAsdJ_uSAYOO1h4owFNSHhKPk",
+  authDomain:        "bd-ldr-dashboards.firebaseapp.com",
+  projectId:         "bd-ldr-dashboards",
+  storageBucket:     "bd-ldr-dashboards.firebasestorage.app",
+  messagingSenderId: "1051099492061",
+  appId:             "1:1051099492061:web:bfe9cd3db415b162803534",
+};
+// Sign-in: Google accounts. Admin emails are admins automatically; company (@girnarsoft) emails start as viewer,
+// everyone else as pending until an admin approves them in the Users panel (roles: admin, full, viewer, client).
+const ADMIN_EMAILS = ["utkarsh.kumar@girnarsoft.com", "aditya.kumar@girnarsoft.com", "aabhas.gugnani@girnarsoft.com"];
+const USERS_COL = 'bgauss_users';
+const MANAGER_ROLES = ['admin', 'full'];   // may open the Users panel
+
+// Google Sheets public CSV export URLs
+// Lead master: one workbook per month (BGauss tab = gid 1550993047). Add the new month's workbook here at each rollover.
+const BGAUSS_LEAD_MASTER_BY_MONTH = {
+  "Apr'2026": "https://docs.google.com/spreadsheets/d/1ApNKQtNvPJ0H9WVAgqLU8jBozEl5K1zn-vCY0iaEi_g/export?format=csv&gid=1550993047",
+  "May'2026": "https://docs.google.com/spreadsheets/d/1jnhdvPUEefW7HrD44ffvH2k3v0eUe2JGolXkX6EIKbQ/export?format=csv&gid=1550993047",
+  "Jun'2026": "https://docs.google.com/spreadsheets/d/1qAvzs6ucsPtk3joTsYeHijk2Tx_JRcCBsXzKDbnEOPc/export?format=csv&gid=1550993047",
+  "Jul'2026": "https://docs.google.com/spreadsheets/d/1t29vI-JdKu7HDaaLX33N3wFnhylFLbOkwPhyWc6ZKiA/export?format=csv&gid=1550993047",
+  "Aug'2026": "https://docs.google.com/spreadsheets/d/18oNdrfWNJjZkpBRe3dsoj8r-auOVeZyad9dbJ1lIMAo/export?format=csv&gid=1550993047",
+  "Sep'2026": "https://docs.google.com/spreadsheets/d/1tkvHOk6S3tdl1Mdzcfi1b5B8yeyIcWXtKs3jmiVroDM/export?format=csv&gid=1550993047",
+  "Oct'2026": "https://docs.google.com/spreadsheets/d/1WgyRvNW02UxCYyhQDLfaFa86RciciSeGXeQmBF7ymIg/export?format=csv&gid=1550993047",
+  "Nov'2026": "https://docs.google.com/spreadsheets/d/1MdlYzXsJ1rAZ1PfVDNXE7n8IGaHQuoW25QHh3tq6XRc/export?format=csv&gid=1550993047",
+};
+const BGAUSS_RETAIL_URL  = "https://docs.google.com/spreadsheets/d/1ZWBlzxX-g2R5iCcrsGUWrqSvxIHcchFHtajDDPcFJgE/export?format=csv&gid=0";
+
+// Earliest lead date to include  (Apr 1 2026 - the first BGauss lead master)
+const DATA_CUTOFF = new Date(2026, 3, 1);
+
+// Month gating: only months with year >= 2026 and month-index >= 3 (Apr)
+const ALLOWED_MONTHS = new Set(["Apr'2026","May'2026","Jun'2026","Jul'2026","Aug'2026","Sep'2026","Oct'2026","Nov'2026","Dec'2026","Jan'2027","Feb'2027","Mar'2027"]);
+
+// State → Zone mapping
+const STATE_ZONE = {
+  'Delhi':'North','Haryana':'North','Punjab':'North','Himachal Pradesh':'North',
+  'Jammu & Kashmir':'North','Ladakh':'North','Chandigarh':'North',
+  'Uttarakhand':'North','Uttar Pradesh':'North',
+  'Karnataka':'South','Tamil Nadu':'South','Kerala':'South',
+  'Andhra Pradesh':'South','Telangana':'South','Pondicherry':'South',
+  'West Bengal':'East','Orissa':'East','Bihar':'East','Jharkhand':'East',
+  'Assam':'East','Tripura':'East',
+  'Maharashtra':'West','Gujarat':'West','Goa':'West','Rajasthan':'West',
+  'Madhya Pradesh':'Central','Chhattisgarh':'Central',
+};
+
+// Model variant → target family
+const MODEL_FAMILY = {
+  'bgauss max c12': 'Max C12',
+  'bgauss c12 maxr':'Max C12',
+  'bgauss ruv 350': 'RUV 350',
+  'bgauss oowah':   'OoWah',
+};
+
+// Quarter config  { month: { quarter, divisor } }
+const MONTH_Q_CFG = {
+  "Apr'2026":{ quarter:'Q1', divisor:3 },
+  "May'2026":{ quarter:'Q1', divisor:2 },
+  "Jun'2026":{ quarter:'Q1', divisor:1 },
+  "Jul'2026":{ quarter:'Q2', divisor:3 },
+  "Aug'2026":{ quarter:'Q2', divisor:2 },
+  "Sep'2026":{ quarter:'Q2', divisor:1 },
+  "Oct'2026":{ quarter:'Q3', divisor:3 },
+  "Nov'2026":{ quarter:'Q3', divisor:2 },
+  "Dec'2026":{ quarter:'Q3', divisor:1 },
+  "Jan'2027":{ quarter:'Q4', divisor:3 },
+  "Feb'2027":{ quarter:'Q4', divisor:2 },
+  "Mar'2027":{ quarter:'Q4', divisor:1 },
+};
+
+// Targets: { STATE: { MODEL_FAMILY: { QUARTER: [Lead, Retail] } } }
+// Fill with actual values; rows without targets show '-'
+const TARGET_DATA = {
+  /* example:
+  'Karnataka':{ 'Max C12':{ 'Q3':[500,20] }, 'RUV 350':{ 'Q3':[300,12] } },
+  */
+};
+
+/* ═══════════════════════════════════════════
+   TABS
+   ═══════════════════════════════════════════ */
+const TABS = [
+  { id:'overview',   label:'Overview',          roles:['admin','full','viewer','client'] },
+  { id:'source',     label:'Source Analysis',   roles:['admin','full'] },
+  { id:'model',      label:'Model Performance', roles:['admin','full','viewer','client'] },
+  { id:'statexsrc',  label:'State × Source',    roles:['admin','full','viewer'] },
+  { id:'geodealer',  label:'Geo/Dealer',         roles:['admin','full','viewer','client'] },
+  { id:'targetdel',  label:'Target vs Delivery', roles:['admin','full','viewer','client'] },
+  { id:'pivot',      label:'Pivot',              roles:['admin','full'] },
+];
+
+/* ═══════════════════════════════════════════
+   FIREBASE
+   ═══════════════════════════════════════════ */
+let fbApp, fbAuth, fbDb;
+try {
+  fbApp  = firebase.initializeApp(FIREBASE_CONFIG);
+  fbAuth = firebase.auth();
+  fbDb   = firebase.firestore();
+} catch(e) { console.warn('Firebase init:', e.message); }
+
+/* ═══════════════════════════════════════════
+   HELPERS
+   ═══════════════════════════════════════════ */
+const pct  = (n, d) => d ? Math.round(n / d * 1000) / 10 : 0;
+const fmt  = n => (n == null || Number.isNaN(n)) ? '-' : Number(n).toLocaleString();
+const fmtP = n => (n == null || Number.isNaN(n)) ? '-' : n.toFixed(1) + '%';
+const pClass = p => p >= 4 ? 'text-green' : p >= 2 ? 'text-amber' : 'text-red';
+
+function normMonth(s) {
+  // "Oct'26" → "Oct'2026",  "Oct'2026" → unchanged
+  if (!s) return null;
+  s = s.trim();
+  return /'\d{2}$/.test(s) ? s.replace(/'(\d{2})$/, "'20$1") : s;
+}
+
+/* ═══════════════════════════════════════════
+   CSV PARSING
+   ═══════════════════════════════════════════ */
+/* ── Sheet-size guard ───────────────────────────────────────────────────────────────────────────
+   The lead sheets are rewritten by an automated job; a read during the rewrite returns only part of the tab, with no
+   error (seen 19 Nov 2026: Hero Sep'26 gave 12,000 of 84,125 rows). Each browser remembers each sheet's last row count:
+   a read under 80% of it is retried twice, 15 s apart, and if it is still short the dashboard loads it but shows a
+   warning bar instead of quietly showing low numbers. A sheet that stays smaller for 3 loads becomes the new normal. */
+const _sheetWarned = new Set();
+function sheetRowCount(text){ let n=0, i=-1; while((i=text.indexOf('\n', i+1))!==-1) n++; return n; }
+function sheetWarnBar(){
+  let el=document.getElementById('sheet-warn');
+  if(!_sheetWarned.size){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='sheet-warn';
+    el.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#b45309;color:#fff;font:600 13px/1.45 system-ui,sans-serif;padding:8px 14px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.25)';
+    document.body.appendChild(el); }
+  el.textContent='⚠ '+[..._sheetWarned.values()].map(w=>w.msg).join('  ·  ')+' — the source is probably being updated, so numbers may be incomplete. Sync / refresh again in a few minutes.';
+}
+async function guardedSheetText(key, label, fetchText){
+  const K='sheetRows:'+key; let prev=null;
+  try{ prev=JSON.parse(localStorage.getItem(K)||'null'); }catch(e){}
+  const short=n=>prev && prev.n>500 && n<0.8*prev.n;
+  let text=await fetchText(), n=sheetRowCount(text);
+  for(let k=0; k<2 && short(n); k++){ await new Promise(r=>setTimeout(r,15000)); text=await fetchText(); n=sheetRowCount(text); }
+  const warnKey=[..._sheetWarned].find(w=>w.key===key); if(warnKey) _sheetWarned.delete(warnKey);
+  if(short(n)){
+    const low=(prev.low||0)+1;
+    try{ localStorage.setItem(K, JSON.stringify(low>=3 ? {n:n, low:0} : {n:prev.n, low:low})); }catch(e){}
+    _sheetWarned.add({key:key, msg:label+' returned '+n.toLocaleString('en-IN')+' rows vs '+prev.n.toLocaleString('en-IN')+' last time'});
+  } else {
+    try{ localStorage.setItem(K, JSON.stringify({n:n, low:0})); }catch(e){}
+  }
+  sheetWarnBar();
+  return text;
+}
+
+async function fetchText(url, label) {
+  return guardedSheetText(url, label, async () => {
+    const r = await fetch(url, { cache:'no-store' });
+    if (!r.ok) throw new Error(label + ' fetch failed: ' + r.status);
+    const t = await r.text();
+    if (t.trim().startsWith('<')) throw new Error(label + ' returned HTML - share it as Anyone with the link: Viewer');
+    return t;
+  });
+}
+
+function parseCSV(text) {
+  const wb = XLSX.read(text, { type:'string', raw:true });
+  return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, defval:'' });
+}
+
+function hdr(row) {
+  const m = {};
+  row.forEach((v, i) => { m[String(v).trim()] = i; });
+  return m;
+}
+
+function parseLeadRows(rows) {
+  if (!rows.length) return [];
+  const h = hdr(rows[0]);
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const opty = String(r[h['opty_id']] ?? '').trim();
+    if (!opty) continue;
+    const lead_month = normMonth(String(r[h['Lead_Month']] ?? ''));
+    if (!lead_month) continue;
+    // Month gate
+    if (!ALLOWED_MONTHS.has(lead_month)) {
+      // Allow future months not in ALLOWED_MONTHS if year >= 2026 and month >= Apr
+      const m = lead_month.match(/^(\w+)'(\d{4})$/);
+      if (!m) continue;
+      const MON = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+      const mo = MON[m[1]]; const yr = parseInt(m[2]);
+      if (yr < 2026 || (yr === 2026 && mo < 3)) continue;
+    }
+    const dateRaw = String(r[h['Date']] ?? '').trim();
+    const state = String(r[h['State']] ?? '').trim();
+    out.push({
+      encryptMobile:  String(r[h['encrypt_mobile_number']] ?? '').trim(),
+      idVerified:     String(r[h['id_verified_lead']] ?? '').trim(),
+      opty_id:        opty,
+      leadDateStr:    dateRaw,
+      lead_month,
+      brand:          String(r[h['brand']] ?? '').trim(),
+      model:          String(r[h['model']] ?? '').trim(),
+      dealerId:       String(r[h['dealerId']] ?? '').trim(),
+      oemCrmId:       String(r[h['oem_crm_id']] ?? '').trim(),
+      city:           String(r[h['City']] ?? '').trim(),
+      state,
+      zone:           STATE_ZONE[state] || 'Other',
+      dealerName:     String(r[h['Dealer_Name']] ?? '').trim(),
+      enquiryId:      String(r[h['enquiryId']] ?? '').trim(),
+      utmCampaign:    String(r[h['utm_campaign']] ?? '').trim(),
+      lt:             String(r[h['lead_type']] ?? '').trim(),
+      source:         String(r[h['Medium']] ?? '').trim(),
+      statusName:     String(r[h['Status_Name']] ?? '').trim(),
+      // retail fields — filled on join
+      booking_month:  null,
+      purchasedModel: null,
+      callType:       null,
+      retailDate:     null,
+      retailAttrDate: null,
+      retailOrgName:  null,
+      isRetailed:     false,
+    });
+  }
+  return out;
+}
+
+function parseRetailMap(rows) {
+  if (!rows.length) return {};
+  const h = hdr(rows[0]);
+  const map = {};
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const proc = String(r[h['Process']] ?? '').trim().toLowerCase();
+    if (proc !== 'bgauss') continue;
+    const srcId = String(r[h['sourceLeadId']] ?? '').trim();
+    if (!srcId || map[srcId]) continue;
+    const pmKey = h['Performance Month'] != null ? h['Performance Month'] : h['performanceMonth'];
+    map[srcId] = {
+      purchasedModel: String(r[h['purchasedModel']] ?? '').trim(),
+      booking_month:  normMonth(String(r[pmKey ?? 0] ?? '')),
+      callType:       String(r[h['Call Type']] ?? '').trim(),
+      retailDate:     String(r[h['Retail_Date']] ?? '').trim(),
+      retailAttrDate: String(r[h['Retail_Attribution_Date']] ?? '').trim(),
+      retailOrgName:  String(r[h['Organization']] ?? '').trim(),
+    };
+  }
+  return map;
+}
+
+function joinRetail(leads, retailMap) {
+  return leads.map(lead => {
+    const rt = retailMap[lead.opty_id];
+    if (!rt) return lead;
+    return { ...lead, ...rt, isRetailed: true };
+  });
+}
+
+/* ═══════════════════════════════════════════
+   BUILD PAYLOAD
+   ═══════════════════════════════════════════ */
+function inc(obj, key, field, n=1) {
+  if (!obj[key]) obj[key] = {};
+  obj[key][field] = (obj[key][field] || 0) + n;
+}
+
+function buildPayload(rows, mode) {
+  const bySrc={}, byMdl={}, bySt={}, byCity={}, byZone={};
+  const byStSrc={}, bySrcMdl={}, byDealer={};
+  let tL=0, tR=0;
+
+  for (const row of rows) {
+    const isR = row.isRetailed;
+    tL++;
+    if (isR) tR++;
+
+    const s = row.source || 'Unknown';
+    const m = row.model  || 'Unknown';
+    const st = row.state || 'Unknown';
+    const ci = row.city  || 'Unknown';
+    const z  = row.zone  || 'Other';
+
+    inc(bySrc, s, 'leads'); if (isR) inc(bySrc, s, 'retail');
+    inc(byMdl, m, 'leads'); if (isR) inc(byMdl, m, 'retail');
+    inc(bySt,  st,'leads'); if (isR) inc(bySt, st,'retail');
+    if (!bySt[st].zone) bySt[st].zone = z;
+    inc(byCity,ci,'leads'); if (isR) inc(byCity,ci,'retail');
+    inc(byZone,z, 'leads'); if (isR) inc(byZone,z,'retail');
+
+    if (!byStSrc[st]) byStSrc[st] = {};
+    inc(byStSrc[st], s, 'leads'); if (isR) inc(byStSrc[st], s, 'retail');
+
+    if (!bySrcMdl[s]) bySrcMdl[s] = {};
+    inc(bySrcMdl[s], m, 'leads'); if (isR) inc(bySrcMdl[s], m, 'retail');
+
+    const dk = row.oemCrmId || row.dealerName || row.dealerId || 'Unknown';
+    if (!byDealer[dk]) byDealer[dk] = { leads:0, retail:0, oemCrmId:row.oemCrmId, dealerName:row.dealerName, city:row.city, state:row.state, zone:row.zone };
+    byDealer[dk].leads++;
+    if (isR) byDealer[dk].retail++;
+  }
+
+  return { bySrc, byMdl, bySt, byCity, byZone, byStSrc, bySrcMdl, byDealer, tL, tR };
+}
+
+/* ═══════════════════════════════════════════
+   FILTERS
+   ═══════════════════════════════════════════ */
+function applyFilters(rows, f, mode) {
+  return rows.filter(row => {
+    const mo = mode === 'update' && row.isRetailed ? row.booking_month : row.lead_month;
+    if (f.months.size  && !f.months.has(mo))          return false;
+    if (f.sources.size && !f.sources.has(row.source)) return false;
+    if (f.models.size  && !f.models.has(row.model))   return false;
+    if (f.states.size  && !f.states.has(row.state))   return false;
+    if (f.cities.size  && !f.cities.has(row.city))    return false;
+    if (f.callType !== 'all') {
+      if (!row.isRetailed)                             return false;
+      if (f.callType==='dms' && row.callType!=='DMS') return false;
+      if (f.callType==='co'  && row.callType!=='Call Out') return false;
+    }
+    return true;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   CSV EXPORT UTIL
+   ═══════════════════════════════════════════ */
+function dlCSV(rows2d, filename) {
+  const s = rows2d.map(r => r.map(c => '"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([s], { type:'text/csv' }));
+  a.download = filename;
+  a.click();
+}
+
+function exportDetailed(rows, noSource) {
+  const hdrs = [
+    'Encrypt Mobile','ID Verified Lead','Opty ID','Date','Lead Month','Brand','Model',
+    'Dealer ID','OEM CRM ID','City','State','Zone','Dealer Name','Enquiry ID','UTM Campaign',
+    'Lead Type', ...(!noSource?['Medium/Source']:[]),
+    'Status Name','Is Retailed','Performance Month','Call Type','Retail Date','Retail Attr Date'
+  ];
+  const data = rows.map(r => [
+    r.encryptMobile, r.idVerified, r.opty_id, r.leadDateStr, r.lead_month, r.brand, r.model,
+    r.dealerId, r.oemCrmId, r.city, r.state, r.zone, r.dealerName, r.enquiryId, r.utmCampaign,
+    r.lt, ...(!noSource?[r.source]:[]),
+    r.statusName, r.isRetailed?'Yes':'No', r.booking_month||'', r.callType||'', r.retailDate||'', r.retailAttrDate||''
+  ]);
+  dlCSV([hdrs, ...data], `bgauss_detailed_${new Date().toISOString().slice(0,10)}.csv`);
+}
+
+/* ═══════════════════════════════════════════
+   MULTI-SELECT COMPONENT
+   ═══════════════════════════════════════════ */
+function MultiSelect({ label, opts, val, onChange }) {
+  const [open, setOpen] = useState(false);
+  const all = val.size === 0;
+  const display = all ? 'All' : val.size === 1 ? [...val][0] : val.size + ' sel';
+  return ce(Fragment, null,
+    open && ce('div', { className:'overlay', onClick:() => setOpen(false) }),
+    ce('div', { className:'ms-wrap' },
+      ce('div', { className:'ms-trigger', onClick:() => setOpen(o=>!o) },
+        ce('span', { className:'ms-trigger-text' }, label + ': ' + display),
+        ce('span', null, '▾')
+      ),
+      open && ce('div', { className:'ms-dropdown' },
+        ce('div', { className:'ms-item ms-all', onClick:() => { onChange(new Set()); setOpen(false); } },
+          ce('div', { className:'ms-check' + (all ? ' on' : '') }, all ? '✓' : ''),
+          ce('span', null, 'All')
+        ),
+        opts.map(o => {
+          const on = val.has(o);
+          return ce('div', { key:o, className:'ms-item', onClick:() => {
+            const nx = new Set(val);
+            on ? nx.delete(o) : nx.add(o);
+            onChange(nx);
+          }},
+            ce('div', { className:'ms-check' + (on ? ' on' : '') }, on ? '✓' : ''),
+            ce('span', null, o)
+          );
+        })
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   FILTER BAR
+   ═══════════════════════════════════════════ */
+function FilterBar({ raw, filters, setF, mode, setMode, clientMode }) {
+  const months  = useMemo(() => [...new Set(raw.map(r => r.lead_month))].filter(Boolean).sort(), [raw]);
+  const sources = useMemo(() => [...new Set(raw.map(r => r.source))].filter(Boolean).sort(), [raw]);
+  const models  = useMemo(() => [...new Set(raw.map(r => r.model))].filter(Boolean).sort(), [raw]);
+  const states  = useMemo(() => [...new Set(raw.map(r => r.state))].filter(Boolean).sort(), [raw]);
+  const cities  = useMemo(() => [...new Set(raw.map(r => r.city))].filter(Boolean).sort(), [raw]);
+
+  const upd = key => v => setF(f => ({ ...f, [key]: v }));
+
+  return ce('div', { className:'filter-bar' },
+    ce('span', { className:'filter-label' }, 'Filters:'),
+    !clientMode && ce(Fragment, null,
+      ce('div', { className:'toggle-group' },
+        ce('button', { className:'toggle-btn'+(mode==='create'?' active':''), onClick:()=>setMode('create') }, 'On Create'),
+        ce('button', { className:'toggle-btn'+(mode==='update'?' active':''), onClick:()=>setMode('update') }, 'On Update'),
+      ),
+      ce('div', { className:'filter-sep' }),
+    ),
+    ce(MultiSelect, { label:'Month',  opts:months,  val:filters.months,  onChange:upd('months') }),
+    !clientMode && ce(MultiSelect, { label:'Source', opts:sources, val:filters.sources, onChange:upd('sources') }),
+    ce(MultiSelect, { label:'Model',  opts:models,  val:filters.models,  onChange:upd('models') }),
+    ce(MultiSelect, { label:'State',  opts:states,  val:filters.states,  onChange:upd('states') }),
+    ce(MultiSelect, { label:'City',   opts:cities,  val:filters.cities,  onChange:upd('cities') }),
+    ce('div', { className:'filter-sep' }),
+    ce('span', { className:'filter-label' }, 'RT:'),
+    ce('div', { className:'toggle-group' },
+      [['all','All'],['dms','DMS'],['co','Call Out']].map(([v,l]) =>
+        ce('button', { key:v, className:'toggle-btn'+(filters.callType===v?' active':''), onClick:()=>setF(f=>({...f,callType:v})) }, l)
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   OVERVIEW TAB
+   ═══════════════════════════════════════════ */
+function OverviewTab({ data }) {
+  const { tL, tR, bySrc, byMdl } = data;
+  const conv = pct(tR, tL);
+  const srcRows = Object.entries(bySrc).sort((a,b)=>(b[1].leads||0)-(a[1].leads||0));
+  const mdlRows = Object.entries(byMdl).sort((a,b)=>(b[1].leads||0)-(a[1].leads||0));
+
+  return ce('div', null,
+    ce('div', { className:'kpi-grid' },
+      ce('div', { className:'kpi-card' }, ce('div',{className:'kpi-label'},'Total Leads'), ce('div',{className:'kpi-value',style:{color:'var(--accent2)'}},fmt(tL))),
+      ce('div', { className:'kpi-card' }, ce('div',{className:'kpi-label'},'Retailed'),    ce('div',{className:'kpi-value',style:{color:'var(--green)'}},fmt(tR))),
+      ce('div', { className:'kpi-card' }, ce('div',{className:'kpi-label'},'Conv%'),       ce('div',{className:'kpi-value',style:{color:conv>=3?'var(--green)':conv>=1.5?'var(--amber)':'var(--red)'}},fmtP(conv))),
+      ce('div', { className:'kpi-card' }, ce('div',{className:'kpi-label'},'Unretailed'),  ce('div',{className:'kpi-value',style:{color:'var(--text2)'}},fmt(tL-tR))),
+    ),
+    ce('div', { className:'two-col' },
+      SummaryTable('Source Breakdown', ['Source','Leads','Retail','Conv%'], srcRows.map(([s,d])=>[s, fmt(d.leads||0), fmt(d.retail||0), fmtP(pct(d.retail,d.leads))]),
+        ['TOTAL', fmt(tL), fmt(tR), fmtP(conv)]),
+      SummaryTable('Model Performance', ['Model','Leads','Retail','Conv%'], mdlRows.map(([m,d])=>[m, fmt(d.leads||0), fmt(d.retail||0), fmtP(pct(d.retail,d.leads))]),
+        ['TOTAL', fmt(tL), fmt(tR), fmtP(conv)]),
+    )
+  );
+}
+
+function SummaryTable(title, cols, bodyRows, footRow) {
+  return ce('div', { className:'table-wrap' },
+    ce('div', { className:'table-header' }, ce('span',{className:'table-title'},title)),
+    ce('div', { className:'table-container' },
+      ce('table', null,
+        ce('thead', null, ce('tr', null, cols.map((c,i)=>ce('th',{key:i,className:i===0?'left':''},c)))),
+        ce('tbody', null, bodyRows.map((row,ri)=>
+          ce('tr', {key:ri}, row.map((c,ci)=>ce('td',{key:ci,className:ci===0?'left':''},c)))
+        )),
+        footRow && ce('tfoot', null, ce('tr', null, footRow.map((c,i)=>ce('td',{key:i,className:i===0?'left':''},c))))
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   SOURCE ANALYSIS TAB
+   ═══════════════════════════════════════════ */
+function SourceTab({ data, rawFiltered, noSource }) {
+  const { bySrc, tL, tR } = data;
+  const rows = Object.entries(bySrc).sort((a,b)=>(b[1].leads||0)-(a[1].leads||0));
+
+  const doExport = () => dlCSV([
+    ['Source','Leads','Retail','Lead Contrib%','L2R%'],
+    ...rows.map(([s,d])=>[s, d.leads||0, d.retail||0, fmtP(pct(d.leads,tL)), fmtP(pct(d.retail,d.leads))]),
+    ['TOTAL', tL, tR, '100%', fmtP(pct(tR,tL))]
+  ], 'bgauss_source_analysis.csv');
+
+  return ce('div', null,
+    ce('div', { className:'section-header' },
+      ce('span', {className:'section-title'}, 'Source Analysis'),
+      ce('div', {className:'section-actions'},
+        ce('button', {className:'btn-sm green', onClick:doExport}, '↓ CSV'),
+        !noSource && ce('button', {className:'btn-sm blue', onClick:()=>exportDetailed(rawFiltered,noSource)}, '↓ Detailed CSV'),
+      )
+    ),
+    ce('div', { className:'table-wrap' },
+      ce('div', { className:'table-container' },
+        ce('table', null,
+          ce('thead', null, ce('tr', null,
+            ce('th',{className:'left'},'Source'), ce('th',null,'Leads'), ce('th',null,'Retail'), ce('th',null,'Lead Contrib%'), ce('th',null,'L2R%')
+          )),
+          ce('tbody', null, rows.map(([s,d])=>
+            ce('tr', {key:s},
+              ce('td',{className:'left'},s),
+              ce('td',null,fmt(d.leads||0)),
+              ce('td',null,fmt(d.retail||0)),
+              ce('td',{className:'text-accent'},fmtP(pct(d.leads||0,tL))),
+              ce('td',{className:pClass(pct(d.retail,d.leads))},fmtP(pct(d.retail||0,d.leads||0)))
+            )
+          )),
+          ce('tfoot', null, ce('tr', null,
+            ce('td',{className:'left'},'TOTAL'), ce('td',null,fmt(tL)), ce('td',null,fmt(tR)),
+            ce('td',null,'100%'), ce('td',{className:pClass(pct(tR,tL))},fmtP(pct(tR,tL)))
+          ))
+        )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   MODEL PERFORMANCE TAB
+   ═══════════════════════════════════════════ */
+function ModelTab({ data, rawFiltered, noSource }) {
+  const { byMdl, tL, tR } = data;
+  const rows = Object.entries(byMdl).sort((a,b)=>(b[1].leads||0)-(a[1].leads||0));
+
+  const doExport = () => dlCSV([
+    ['Model','Leads','Retail','Lead Contrib%','L2R%'],
+    ...rows.map(([m,d])=>[m, d.leads||0, d.retail||0, fmtP(pct(d.leads,tL)), fmtP(pct(d.retail,d.leads))]),
+    ['TOTAL', tL, tR, '100%', fmtP(pct(tR,tL))]
+  ], 'bgauss_model_performance.csv');
+
+  return ce('div', null,
+    ce('div', { className:'section-header' },
+      ce('span', {className:'section-title'}, 'Model Performance'),
+      ce('div', {className:'section-actions'},
+        ce('button', {className:'btn-sm green', onClick:doExport}, '↓ CSV'),
+        !noSource && ce('button', {className:'btn-sm blue', onClick:()=>exportDetailed(rawFiltered,noSource)}, '↓ Detailed CSV'),
+      )
+    ),
+    ce('div', { className:'table-wrap' },
+      ce('div', { className:'table-container' },
+        ce('table', null,
+          ce('thead', null, ce('tr', null,
+            ce('th',{className:'left'},'Model'), ce('th',null,'Leads'), ce('th',null,'Retail'), ce('th',null,'Lead Contrib%'), ce('th',null,'L2R%')
+          )),
+          ce('tbody', null, rows.map(([m,d])=>
+            ce('tr', {key:m},
+              ce('td',{className:'left'},m),
+              ce('td',null,fmt(d.leads||0)),
+              ce('td',null,fmt(d.retail||0)),
+              ce('td',{className:'text-accent'},fmtP(pct(d.leads||0,tL))),
+              ce('td',{className:pClass(pct(d.retail,d.leads))},fmtP(pct(d.retail||0,d.leads||0)))
+            )
+          )),
+          ce('tfoot', null, ce('tr', null,
+            ce('td',{className:'left'},'TOTAL'), ce('td',null,fmt(tL)), ce('td',null,fmt(tR)),
+            ce('td',null,'100%'), ce('td',{className:pClass(pct(tR,tL))},fmtP(pct(tR,tL)))
+          ))
+        )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   STATE × SOURCE TAB
+   ═══════════════════════════════════════════ */
+function StateSourceTab({ data }) {
+  const { byStSrc, bySt, tL, tR } = data;
+  const allSrcs = [...new Set(Object.values(byStSrc).flatMap(s => Object.keys(s)))].sort();
+  const stRows  = Object.entries(bySt).sort((a,b)=>(b[1].leads||0)-(a[1].leads||0));
+
+  const doExport = () => {
+    const heads = ['Zone','State','Leads','Retail','Contrib%','L2R%',
+      ...allSrcs.flatMap(s=>[s+' L',s+' R',s+' L2R%'])];
+    const rows = stRows.map(([st,d])=>{
+      const ss = byStSrc[st]||{};
+      return [d.zone||'',st,d.leads||0,d.retail||0,fmtP(pct(d.leads,tL)),fmtP(pct(d.retail,d.leads)),
+        ...allSrcs.flatMap(s=>[ss[s]?.leads||0,ss[s]?.retail||0,fmtP(pct(ss[s]?.retail||0,ss[s]?.leads||0))])];
+    });
+    dlCSV([heads,...rows], 'bgauss_state_source.csv');
+  };
+
+  return ce('div', null,
+    ce('div', { className:'section-header' },
+      ce('span', {className:'section-title'}, 'State × Source'),
+      ce('div', {className:'section-actions'}, ce('button', {className:'btn-sm green', onClick:doExport}, '↓ CSV'))
+    ),
+    ce('div', { className:'table-wrap' },
+      ce('div', { className:'table-container' },
+        ce('table', null,
+          ce('thead', null, ce('tr', null,
+            ce('th',{className:'left'},'Zone'), ce('th',{className:'left'},'State'),
+            ce('th',null,'Leads'), ce('th',null,'Retail'), ce('th',null,'Contrib%'), ce('th',null,'L2R%'),
+            ...allSrcs.flatMap(s=>[ce('th',{key:s+'l'},s+' L'),ce('th',{key:s+'r'},s+' R'),ce('th',{key:s+'p'},s+' L2R%')])
+          )),
+          ce('tbody', null, stRows.map(([st,d])=>{
+            const ss = byStSrc[st]||{};
+            return ce('tr', {key:st},
+              ce('td',{className:'left'},d.zone||'-'), ce('td',{className:'left'},st),
+              ce('td',null,fmt(d.leads||0)), ce('td',null,fmt(d.retail||0)),
+              ce('td',{className:'text-accent'},fmtP(pct(d.leads,tL))),
+              ce('td',{className:pClass(pct(d.retail,d.leads))},fmtP(pct(d.retail,d.leads))),
+              ...allSrcs.flatMap(s=>[
+                ce('td',{key:s+'l'},fmt(ss[s]?.leads||0)),
+                ce('td',{key:s+'r'},fmt(ss[s]?.retail||0)),
+                ce('td',{key:s+'p',className:pClass(pct(ss[s]?.retail||0,ss[s]?.leads||0))},fmtP(pct(ss[s]?.retail||0,ss[s]?.leads||0)))
+              ])
+            );
+          })),
+          ce('tfoot', null, ce('tr', null,
+            ce('td',{className:'left',colSpan:2},'TOTAL'),
+            ce('td',null,fmt(tL)), ce('td',null,fmt(tR)),
+            ce('td',null,'100%'),
+            ce('td',{className:pClass(pct(tR,tL))},fmtP(pct(tR,tL))),
+            ...allSrcs.flatMap(s=>{
+              const totSL=Object.values(byStSrc).reduce((a,ss)=>a+(ss[s]?.leads||0),0);
+              const totSR=Object.values(byStSrc).reduce((a,ss)=>a+(ss[s]?.retail||0),0);
+              return [ce('td',{key:s+'l'},fmt(totSL)),ce('td',{key:s+'r'},fmt(totSR)),ce('td',{key:s+'p',className:pClass(pct(totSR,totSL))},fmtP(pct(totSR,totSL)))];
+            })
+          ))
+        )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   GEO/DEALER TAB
+   ═══════════════════════════════════════════ */
+function GeoDealerTab({ data }) {
+  const { byDealer, tL, tR } = data;
+  const [q, setQ] = useState('');
+  const dealers = useMemo(() =>
+    Object.values(byDealer)
+      .filter(d => !q || (d.dealerName||'').toLowerCase().includes(q.toLowerCase()) || (d.city||'').toLowerCase().includes(q.toLowerCase()) || (d.state||'').toLowerCase().includes(q.toLowerCase()))
+      .sort((a,b)=>b.leads-a.leads),
+    [byDealer, q]
+  );
+
+  const doExport = () => dlCSV([
+    ['OEM CRM ID','Dealer','City','State','Zone','Leads','Retail','Conv%'],
+    ...dealers.map(d=>[d.oemCrmId||'',d.dealerName||'',d.city||'',d.state||'',d.zone||'',d.leads,d.retail,fmtP(pct(d.retail,d.leads))])
+  ], 'bgauss_geo_dealer.csv');
+
+  return ce('div', null,
+    ce('div', { className:'section-header' },
+      ce('span', {className:'section-title'}, `Geo/Dealer — ${dealers.length} dealers`),
+      ce('div', {className:'section-actions'},
+        ce('input', { className:'search-input', placeholder:'Search dealer / city / state…', value:q, onChange:e=>setQ(e.target.value) }),
+        ce('button', {className:'btn-sm green', onClick:doExport}, '↓ CSV'),
+      )
+    ),
+    ce('div', { className:'table-wrap' },
+      ce('div', { className:'table-container' },
+        ce('table', { style:{fontSize:11} },
+          ce('thead', null, ce('tr', null,
+            ce('th',{className:'left'},'OEM CRM ID'), ce('th',{className:'left'},'Dealer'),
+            ce('th',{className:'left'},'City'), ce('th',{className:'left'},'State'), ce('th',{className:'left'},'Zone'),
+            ce('th',null,'Leads'), ce('th',null,'Retail'), ce('th',null,'Conv%')
+          )),
+          ce('tbody', null, dealers.map((d,i)=>
+            ce('tr', {key:i},
+              ce('td',{className:'left'},d.oemCrmId||'-'),
+              ce('td',{className:'left'},d.dealerName||'-'),
+              ce('td',{className:'left'},d.city||'-'),
+              ce('td',{className:'left'},d.state||'-'),
+              ce('td',{className:'left'},d.zone||'-'),
+              ce('td',null,fmt(d.leads)),
+              ce('td',null,fmt(d.retail)),
+              ce('td',{className:pClass(pct(d.retail,d.leads))},fmtP(pct(d.retail,d.leads)))
+            )
+          )),
+          ce('tfoot', null, ce('tr', null,
+            ce('td',{className:'left',colSpan:5},'TOTAL'),
+            ce('td',null,fmt(tL)), ce('td',null,fmt(tR)),
+            ce('td',{className:pClass(pct(tR,tL))},fmtP(pct(tR,tL)))
+          ))
+        )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   TARGET vs DELIVERY TAB
+   ═══════════════════════════════════════════ */
+function TargetTab({ rawFiltered, data, clientMode }) {
+  const label = clientMode ? 'Planned vs Delivery' : 'Target vs Delivery';
+
+  // Build State × ModelFamily delivery
+  const delivery = useMemo(() => {
+    const d = {};
+    for (const row of rawFiltered) {
+      const st = row.state || 'Unknown';
+      const fam = MODEL_FAMILY[(row.model||'').toLowerCase()] || row.model || 'Unknown';
+      const k = st + '||' + fam;
+      if (!d[k]) d[k] = { state:st, model:fam, zone: STATE_ZONE[st]||'Other', leads:0, retail:0 };
+      d[k].leads++;
+      if (row.isRetailed) d[k].retail++;
+    }
+    return Object.values(d).sort((a,b)=>a.state.localeCompare(b.state)||a.model.localeCompare(b.model));
+  }, [rawFiltered]);
+
+  // Get active months for quarter lookup
+  const activeMonths = [...new Set(rawFiltered.map(r=>r.lead_month))].filter(Boolean);
+  const getQuarters = st => {
+    const qs = new Set();
+    activeMonths.forEach(m => { if (MONTH_Q_CFG[m]) qs.add(MONTH_Q_CFG[m].quarter); });
+    return [...qs];
+  };
+
+  const getTarget = (st, fam, type) => {
+    const cfg = TARGET_DATA[st]?.[fam];
+    if (!cfg) return null;
+    const qs = getQuarters(st);
+    let t = 0; let found = false;
+    qs.forEach(q => { if (cfg[q]) { t += (type==='lead' ? cfg[q][0] : cfg[q][1]) || 0; found=true; } });
+    return found ? t : null;
+  };
+
+  const hasTargets = Object.keys(TARGET_DATA).length > 0;
+
+  const doExport = () => dlCSV([
+    ['State','Zone','Model','Leads Delivered','Retail Delivered','Lead Target','Retail Target','Lead Ach%','Retail Ach%'],
+    ...delivery.map(r=>{
+      const lt = getTarget(r.state,r.model,'lead');
+      const rt = getTarget(r.state,r.model,'retail');
+      return [r.state,r.zone,r.model,r.leads,r.retail,lt??'-',rt??'-',lt?fmtP(pct(r.leads,lt)):'-',rt?fmtP(pct(r.retail,rt)):'-'];
+    })
+  ], 'bgauss_target_delivery.csv');
+
+  return ce('div', null,
+    ce('div', { className:'section-header' },
+      ce('span', {className:'section-title'}, label),
+      ce('div', {className:'section-actions'}, ce('button', {className:'btn-sm green', onClick:doExport}, '↓ CSV'))
+    ),
+    ce('div', { className:'table-wrap' },
+      ce('div', { className:'table-container' },
+        ce('table', null,
+          ce('thead', null, ce('tr', null,
+            ce('th',{className:'left'},'State'), ce('th',{className:'left'},'Zone'), ce('th',{className:'left'},'Model'),
+            ce('th',null,'Leads Del.'), ce('th',null,'Retail Del.'),
+            ce('th',null,'Lead Target'), ce('th',null,'Retail Target'),
+            ce('th',null,'Lead Ach%'), ce('th',null,'Retail Ach%'),
+          )),
+          ce('tbody', null, delivery.map((r,i)=>{
+            const lt = getTarget(r.state, r.model, 'lead');
+            const rt = getTarget(r.state, r.model, 'retail');
+            const la = lt ? pct(r.leads,lt) : null;
+            const ra = rt ? pct(r.retail,rt) : null;
+            return ce('tr', {key:i},
+              ce('td',{className:'left'},r.state),
+              ce('td',{className:'left'},r.zone),
+              ce('td',{className:'left'},r.model),
+              ce('td',null,fmt(r.leads)),
+              ce('td',null,fmt(r.retail)),
+              ce('td',{className:'text-dim'},lt!=null?fmt(lt):'-'),
+              ce('td',{className:'text-dim'},rt!=null?fmt(rt):'-'),
+              ce('td',{className:la!=null?pClass(la):'text-dim'},la!=null?fmtP(la):'-'),
+              ce('td',{className:ra!=null?pClass(ra):'text-dim'},ra!=null?fmtP(ra):'-'),
+            );
+          })),
+          ce('tfoot', null, ce('tr', null,
+            ce('td',{className:'left',colSpan:3},'TOTAL'),
+            ce('td',null,fmt(data.tL)), ce('td',null,fmt(data.tR)),
+            ce('td',null,'-'), ce('td',null,'-'), ce('td',null,'-'), ce('td',null,'-'),
+          ))
+        )
+      )
+    ),
+    !hasTargets && ce('div', { className:'info-box' },
+      '⚠ Targets not configured. Edit TARGET_DATA in the config section at the top of this file to add State × Model × Quarter targets.'
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   PIVOT TAB
+   ═══════════════════════════════════════════ */
+const DIM_LABELS = { state:'State', source:'Source', model:'Model', city:'City', zone:'Zone', lt:'Lead Type', month:'Lead Month' };
+
+function getVal(row, dim) {
+  if (dim==='state')  return row.state||'Unknown';
+  if (dim==='source') return row.source||'Unknown';
+  if (dim==='model')  return row.model||'Unknown';
+  if (dim==='city')   return row.city||'Unknown';
+  if (dim==='zone')   return row.zone||'Other';
+  if (dim==='lt')     return row.lt||'Unknown';
+  if (dim==='month')  return row.lead_month||'Unknown';
+  return '?';
+}
+
+function PivotTab({ rawFiltered }) {
+  const [rowD, setRowD] = useState('state');
+  const [colD, setColD] = useState('source');
+  const [metric, setMet] = useState('leads');
+
+  const { mat, rowKeys, colKeys } = useMemo(() => {
+    const m = {}; const rs = new Set(); const cs = new Set();
+    for (const row of rawFiltered) {
+      const r = getVal(row, rowD); const c = getVal(row, colD);
+      rs.add(r); cs.add(c);
+      if (!m[r]) m[r] = {};
+      if (!m[r][c]) m[r][c] = { leads:0, retail:0 };
+      m[r][c].leads++;
+      if (row.isRetailed) m[r][c].retail++;
+    }
+    return { mat:m, rowKeys:[...rs].sort(), colKeys:[...cs].sort() };
+  }, [rawFiltered, rowD, colD]);
+
+  const rowTots = rowKeys.map(r => colKeys.reduce((s,c)=>s+(mat[r]?.[c]?.[metric]||0),0));
+  const colTots = colKeys.map(c => rowKeys.reduce((s,r)=>s+(mat[r]?.[c]?.[metric]||0),0));
+  const grand = rowTots.reduce((a,b)=>a+b,0);
+
+  const dimOpts = Object.entries(DIM_LABELS);
+
+  return ce('div', null,
+    ce('div', { className:'pivot-config' },
+      ce('div', null,
+        ce('label', null, 'Rows:'),
+        ce('select', { className:'pivot-select', value:rowD, onChange:e=>setRowD(e.target.value) },
+          dimOpts.filter(([k])=>k!==colD).map(([k,v])=>ce('option',{key:k,value:k},v))
+        )
+      ),
+      ce('div', null,
+        ce('label', null, 'Columns:'),
+        ce('select', { className:'pivot-select', value:colD, onChange:e=>setColD(e.target.value) },
+          dimOpts.filter(([k])=>k!==rowD).map(([k,v])=>ce('option',{key:k,value:k},v))
+        )
+      ),
+      ce('div', null,
+        ce('label', null, 'Metric:'),
+        ce('select', { className:'pivot-select', value:metric, onChange:e=>setMet(e.target.value) },
+          ce('option',{value:'leads'},'Leads'),
+          ce('option',{value:'retail'},'Retail'),
+        )
+      ),
+      ce('span', {style:{color:'var(--text3)',fontSize:11}}, `${rowKeys.length} rows × ${colKeys.length} cols`)
+    ),
+    ce('div', { className:'table-wrap' },
+      ce('div', { className:'table-container' },
+        ce('table', null,
+          ce('thead', null, ce('tr', null,
+            ce('th',{className:'left'},DIM_LABELS[rowD]),
+            ...colKeys.map(c=>ce('th',{key:c},c)),
+            ce('th',null,'Total')
+          )),
+          ce('tbody', null, rowKeys.map((r,ri)=>
+            ce('tr', {key:r},
+              ce('td',{className:'left'},r),
+              ...colKeys.map(c=>ce('td',{key:c},fmt(mat[r]?.[c]?.[metric]||0))),
+              ce('td',{style:{fontWeight:600}},fmt(rowTots[ri]))
+            )
+          )),
+          ce('tfoot', null, ce('tr', null,
+            ce('td',{className:'left'},'TOTAL'),
+            ...colTots.map((t,i)=>ce('td',{key:i},fmt(t))),
+            ce('td',null,fmt(grand))
+          ))
+        )
+      )
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   LOGIN SCREEN
+   ═══════════════════════════════════════════ */
+function Login() {
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const google = async () => {
+    setErr(''); setBusy(true);
+    try { await fbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
+    catch(ex) { if (ex.code !== 'auth/popup-closed-by-user') setErr(ex.message || 'Sign-in failed'); }
+    setBusy(false);
+  };
+
+  return ce('div', { className:'auth-wrap' },
+    ce('div', { className:'auth-card' },
+      ce('div', { className:'auth-logo' },
+        ce('div', { className:'auth-logo-icon' }, '⚡'),
+        ce('div', null,
+          ce('div', { className:'auth-title' }, 'BGauss CPS Dashboard'),
+          ce('div', { className:'auth-subtitle' }, 'Lead → Retail Analytics')
+        )
+      ),
+      err && ce('div', { className:'auth-error' }, err),
+      ce('button', { className:'btn-primary', type:'button', onClick:google, disabled:busy }, busy ? 'Signing in…' : 'Sign in with Google'),
+      ce('div', { style:{fontSize:11,color:'var(--text3)',marginTop:12,textAlign:'center',lineHeight:1.5} },
+        'Use your company Google account. New users get access once an admin approves them.')
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   USER ACCESS
+   ═══════════════════════════════════════════ */
+const isAdminEmail = e => ADMIN_EMAILS.includes((e||'').toLowerCase());
+const isCompanyEmail = e => (e||'').toLowerCase().endsWith('@girnarsoft.com');
+
+// First sign-in creates the user's access record; admin emails stay admin; pending company users become viewers.
+async function ensureUserDoc(user) {
+  const ref = fbDb.collection(USERS_COL).doc(user.uid);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    return ref.set({ email:user.email, displayName:user.displayName||user.email, photoURL:user.photoURL||'',
+      role: isAdminEmail(user.email) ? 'admin' : isCompanyEmail(user.email) ? 'viewer' : 'pending',
+      createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+  }
+  const d = snap.data(), up = {};
+  if (d.email !== user.email || d.displayName !== (user.displayName||user.email)) { up.email = user.email; up.displayName = user.displayName||user.email; up.photoURL = user.photoURL||''; }
+  if (isAdminEmail(user.email) && d.role !== 'admin') up.role = 'admin';
+  else if (isCompanyEmail(user.email) && d.role === 'pending') up.role = 'viewer';
+  if (Object.keys(up).length) return ref.update(up);
+}
+
+const ROLE_OPTS = [['pending','Pending (no access)'],['client','Client'],['viewer','Viewer'],['full','Full'],['admin','Admin']];
+
+function UsersPanel({ me, onClose }) {
+  const [users, setUsers] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => fbDb.collection(USERS_COL).orderBy('createdAt','asc').onSnapshot(
+    snap => setUsers(snap.docs.map(d => ({ uid:d.id, ...d.data() }))),
+    e => setErr(e.message)), []);
+  const act = p => p.catch(e => setErr(e.message));
+  const setRole = (uid, role) => act(fbDb.collection(USERS_COL).doc(uid).update({ role }));
+  const remove = (u) => { if (window.confirm('Remove ' + u.email + '? They will have to request access again.')) act(fbDb.collection(USERS_COL).doc(u.uid).delete()); };
+  const list = (users||[]).slice().sort((a,b) => (a.role==='pending'?0:1)-(b.role==='pending'?0:1));
+  const pending = list.filter(u => u.role==='pending').length;
+  const cell = { padding:'8px 10px', borderBottom:'1px solid var(--border)', fontSize:12, textAlign:'left' };
+  return ce('div', { className:'content' },
+    ce('div', { style:{display:'flex',alignItems:'center',gap:12,marginBottom:12} },
+      ce('div', { style:{fontSize:16,fontWeight:600} }, 'Users'),
+      ce('span', { style:{fontSize:12,color:'var(--text2)'} }, users ? `${users.length} total · ${pending} waiting for approval` : 'Loading…'),
+      ce('div', { style:{flex:1} }),
+      ce('button', { className:'btn-sm', onClick:onClose }, '← Back to dashboard')),
+    err && ce('div', { className:'auth-error' }, err),
+    ce('div', { style:{fontSize:11,color:'var(--text3)',marginBottom:10} },
+      'Client = OEM view (Planned vs Delivery, no source split) · Viewer = all tabs except Source / Pivot · Full and Admin = everything, and can manage users.'),
+    ce('table', { style:{width:'100%',borderCollapse:'collapse',background:'var(--card)',borderRadius:8} },
+      ce('thead', null, ce('tr', null, ['User','Role','Requested',''].map(h => ce('th', { key:h, style:{...cell,color:'var(--text2)',fontWeight:600} }, h)))),
+      ce('tbody', null, list.map(u => ce('tr', { key:u.uid },
+        ce('td', { style:cell }, ce('div', { style:{fontWeight:500} }, u.displayName||u.email), ce('div', { style:{color:'var(--text3)',fontSize:11} }, u.email)),
+        ce('td', { style:cell }, (u.uid === me.uid || isAdminEmail(u.email))
+          ? ce('span', { style:{color:'var(--text2)'} }, u.role + (isAdminEmail(u.email) ? ' (fixed)' : ' (you)'))
+          : ce('select', { value:u.role||'pending', onChange:e => setRole(u.uid, e.target.value),
+              style:{background:'var(--bg3)',color:'var(--text)',border:'1px solid var(--border2)',borderRadius:4,padding:'3px 6px',fontSize:12} },
+              ROLE_OPTS.map(([v,l]) => ce('option', { key:v, value:v }, l)))),
+        ce('td', { style:{...cell,color:'var(--text3)'} }, u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleDateString('en-IN') : '—'),
+        ce('td', { style:cell }, (u.uid === me.uid || isAdminEmail(u.email)) ? null :
+          ce('button', { className:'btn-sm', onClick:() => remove(u) }, 'Remove'))
+      )))
+    )
+  );
+}
+
+/* ═══════════════════════════════════════════
+   APP ROOT
+   ═══════════════════════════════════════════ */
+function App() {
+  const [auth,  setAuth]  = useState({ loading:true, user:null, role:null });
+  const [sync,  setSync]  = useState({ status:'idle', msg:'', err:null, at:null });
+  const [raw,   setRaw]   = useState([]);
+  const [mode,  setMode]  = useState('create');
+  const [filters, setF]   = useState({ months:new Set(), sources:new Set(), models:new Set(), states:new Set(), cities:new Set(), callType:'all' });
+  const [tab,   setTab]   = useState('overview');
+  const [showUsers, setShowUsers] = useState(false);
+
+  const role       = auth.role;
+  const clientMode = role === 'client';
+  const noSource   = role === 'viewer' || role === 'client';
+
+  // ── Auth ──
+  useEffect(() => {
+    if (!fbAuth) { setAuth({ loading:false, user:null, role:null }); return; }
+    let unsubRole = null;
+    const unsubAuth = fbAuth.onAuthStateChanged(async user => {
+      if (unsubRole) { unsubRole(); unsubRole = null; }
+      if (!user) { setAuth({ loading:false, user:null, role:null }); return; }
+      try { await ensureUserDoc(user); } catch (e) { console.warn('[access] could not save the access record:', e.message); }
+      unsubRole = fbDb.collection(USERS_COL).doc(user.uid).onSnapshot(
+        snap => setAuth({ loading:false, user, role: snap.exists ? (snap.data().role || 'pending') : 'pending' }),
+        () => setAuth({ loading:false, user, role:'pending' }));
+    });
+    return () => { unsubAuth(); if (unsubRole) unsubRole(); };
+  }, []);
+
+  // ── Auto-sync after login ──
+  useEffect(() => {
+    if (auth.user && role && role !== 'pending') doSync();
+  }, [auth.user, role]);
+
+  async function doSync() {
+    setSync({ status:'syncing', msg:'Fetching lead data…', err:null, at:null });
+    try {
+      const months = Object.entries(BGAUSS_LEAD_MASTER_BY_MONTH);
+      const lTexts = await Promise.all(months.map(([m, url]) => fetchText(url, 'Lead Master ' + m)));
+      setSync(s=>({...s, msg:'Parsing leads…'}));
+      // one row per opportunity: a lead can sit in two monthly sheets (month-end); the newer sheet wins
+      const byOpty = new Map();
+      lTexts.forEach(t => parseLeadRows(parseCSV(t)).forEach(r => byOpty.set(r.opty_id, r)));
+      const leads = [...byOpty.values()];
+
+      setSync(s=>({...s, msg:'Fetching retail data…'}));
+      const rText = await fetchText(BGAUSS_RETAIL_URL, 'Retail sheet');
+      setSync(s=>({...s, msg:'Joining lead + retail…'}));
+      const retailMap = parseRetailMap(parseCSV(rText));
+
+      const joined = joinRetail(leads, retailMap);
+      setRaw(joined);
+      setSync({ status:'done', msg:'', err:null, at:new Date() });
+    } catch(e) {
+      setSync({ status:'error', msg:'', err:e.message, at:null });
+      console.error(e);
+    }
+  }
+
+  // ── Derived data ──
+  const rawFiltered = useMemo(() => applyFilters(raw, filters, mode), [raw, filters, mode]);
+  const data = useMemo(() => buildPayload(rawFiltered, mode), [rawFiltered, mode]);
+
+  // ── Tab visibility ──
+  const visTabs = TABS.filter(t => t.roles.includes(role));
+  useEffect(() => {
+    if (visTabs.length && !visTabs.find(t=>t.id===tab)) setTab(visTabs[0].id);
+  }, [role]);
+
+  const logout = () => fbAuth.signOut();
+
+  // ── Render states ──
+  if (auth.loading) return ce('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',height:'100vh'}},ce('div',{className:'sync-spinner'}));
+  if (!auth.user)   return ce(Login);
+  if (role==='pending') return ce('div',{className:'app'},
+    Header(auth, role, null, doSync, logout),
+    ce('div',{className:'pending-screen'},
+      ce('div',{className:'pending-icon'},'⏳'),
+      ce('div',{className:'pending-title'},'Access Pending'),
+      ce('div',{className:'pending-sub'},'Your request for '+auth.user.email+' has been sent. This page opens by itself once an admin approves it.')
+    )
+  );
+  const canManage = MANAGER_ROLES.includes(role);
+  if (showUsers && canManage) return ce('div',{className:'app'},
+    Header(auth, role, null, doSync, logout),
+    ce(UsersPanel, { me:auth.user, onClose:()=>setShowUsers(false) }));
+  if (sync.status==='syncing') return ce('div',{style:{height:'100vh',display:'flex',flexDirection:'column',background:'var(--bg)'}},
+    Header(auth, role, null, doSync, logout),
+    ce('div',{className:'sync-screen'},ce('div',{className:'sync-spinner'}),ce('div',{className:'sync-msg'},sync.msg))
+  );
+
+  // ── Main dashboard ──
+  function renderTab() {
+    switch(tab) {
+      case 'overview':  return ce(OverviewTab,    { data });
+      case 'source':    return ce(SourceTab,      { data, rawFiltered, noSource });
+      case 'model':     return ce(ModelTab,       { data, rawFiltered, noSource });
+      case 'statexsrc': return ce(StateSourceTab, { data });
+      case 'geodealer': return ce(GeoDealerTab,   { data });
+      case 'targetdel': return ce(TargetTab,      { rawFiltered, data, clientMode });
+      case 'pivot':     return ce(PivotTab,       { rawFiltered });
+      default: return null;
+    }
+  }
+
+  const conv = pct(data.tR, data.tL);
+  const synced = sync.at ? sync.at.toLocaleTimeString() : 'Never';
+  const badgeCls = (role==='admin'||role==='full') ? 'badge-admin' : role==='viewer' ? 'badge-viewer' : 'badge-client';
+  const badgeLbl = role==='full'?'Admin':role.charAt(0).toUpperCase()+role.slice(1);
+
+  return ce('div', { className:'app' },
+    // Header
+    ce('div', { className:'header' },
+      ce('div', { className:'header-logo' },
+        ce('div', { className:'header-logo-icon' }, '⚡'),
+        ce('div', null,
+          ce('div', { className:'header-brand' }, 'BGauss CPS LDR Dashboard'),
+          ce('div', { className:'header-sub' }, auth.user.email)
+        )
+      ),
+      ce('div', { className:'header-spacer' }),
+      sync.err && ce('span', {style:{color:'var(--red)',fontSize:11}}, '⚠ '+sync.err.slice(0,60)),
+      !sync.err && ce('span', { className:'header-meta' }, 'Last sync: '+synced),
+      ce('span',{style:{width:10}}),
+      ce('span', { className:'badge '+badgeCls }, badgeLbl),
+      ce('span',{style:{width:8}}),
+      ce('button', { className:'btn-sm', onClick:doSync }, '↻ Sync'),
+      canManage && ce('button', { className:'btn-sm', onClick:()=>setShowUsers(true), style:{marginLeft:4} }, '👥 Users'),
+      ce('button', { className:'btn-sm', onClick:logout, style:{marginLeft:4} }, '→ Logout'),
+    ),
+    // Filter bar
+    ce(FilterBar, { raw, filters, setF, mode, setMode, clientMode }),
+    // Tab bar
+    ce('div', { className:'tab-bar' },
+      visTabs.map(t => ce('button', {
+        key:t.id,
+        className:'tab-btn'+(tab===t.id?' active':''),
+        onClick:()=>setTab(t.id)
+      }, clientMode && t.id==='targetdel' ? 'Planned vs Delivery' : t.label))
+    ),
+    // Stats strip
+    ce('div', { className:'stats-strip' },
+      ce('span',null, ce('span',{style:{color:'var(--text3)'}},'Leads: '), ce('span',{style:{fontWeight:600}},fmt(data.tL))),
+      ce('span',null, ce('span',{style:{color:'var(--text3)'}},'Retail: '), ce('span',{style:{fontWeight:600,color:'var(--green)'}},fmt(data.tR))),
+      ce('span',null, ce('span',{style:{color:'var(--text3)'}},'Conv%: '), ce('span',{style:{fontWeight:600,color:conv>=3?'var(--green)':conv>=1.5?'var(--amber)':'var(--red)'}},fmtP(conv))),
+      raw.length !== rawFiltered.length
+        ? ce('span',{style:{color:'var(--amber)',marginLeft:'auto',fontSize:11}},`Filters active — ${fmt(rawFiltered.length)} of ${fmt(raw.length)} leads`)
+        : null
+    ),
+    // Content
+    ce('div', { className:'content' }, renderTab())
+  );
+}
+
+function Header(auth, role, syncAt, doSync, logout) {
+  return ce('div',{className:'header'},
+    ce('div',{className:'header-logo'},
+      ce('div',{className:'header-logo-icon'},'⚡'),
+      ce('div',null,ce('div',{className:'header-brand'},'BGauss CPS LDR Dashboard'))
+    ),
+    ce('div',{className:'header-spacer'}),
+    ce('button',{className:'btn-sm',onClick:doSync},'↻ Sync'),
+    ce('button',{className:'btn-sm',onClick:logout,style:{marginLeft:4}},'→ Logout'),
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(ce(App));
+</script>
+</body>
+</html>
