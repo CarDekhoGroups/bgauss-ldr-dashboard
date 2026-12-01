@@ -359,13 +359,20 @@ function sheetUrlToExportCsvUrl(url){
    warning bar instead of quietly showing low numbers. A sheet that stays smaller for 3 loads becomes the new normal. */
 const _sheetWarned = new Set();
 function sheetRowCount(text){ let n=0, i=-1; while((i=text.indexOf('\n', i+1))!==-1) n++; return n; }
+let _sheetWarnDismissed='';
 function sheetWarnBar(){
+  // small notice in the bottom-right corner (does not cover the header / tabs); × hides it until the warning changes
   let el=document.getElementById('sheet-warn');
-  if(!_sheetWarned.size){ if(el) el.remove(); return; }
-  if(!el){ el=document.createElement('div'); el.id='sheet-warn';
-    el.style.cssText='position:fixed;top:0;left:0;right:0;z-index:99999;background:#b45309;color:#fff;font:600 13px/1.45 system-ui,sans-serif;padding:8px 14px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.25)';
+  if(!_sheetWarned.size){ if(el) el.remove(); _sheetWarnDismissed=''; return; }
+  const msg='⚠ '+[..._sheetWarned.values()].map(w=>w.msg).join('  ·  ')+' — the source is probably being updated, so numbers may be incomplete. Sync / refresh again in a few minutes.';
+  if(msg===_sheetWarnDismissed){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='sheet-warn'; el.setAttribute('role','status');
+    el.style.cssText='position:fixed;right:16px;bottom:16px;z-index:99999;max-width:360px;background:#b45309;color:#fff;font:500 12px/1.4 system-ui,sans-serif;padding:8px 30px 8px 12px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.3)';
+    el.innerHTML='<span></span><button type="button" title="Dismiss" aria-label="Dismiss" style="position:absolute;top:3px;right:6px;background:none;border:0;color:#fff;font-size:17px;line-height:1;cursor:pointer;padding:2px">×</button>';
+    el.querySelector('button').onclick=()=>{ _sheetWarnDismissed=el.dataset.msg||''; el.remove(); };
     document.body.appendChild(el); }
-  el.textContent='⚠ '+[..._sheetWarned.values()].map(w=>w.msg).join('  ·  ')+' — the source is probably being updated, so numbers may be incomplete. Sync / refresh again in a few minutes.';
+  el.dataset.msg=msg;
+  el.querySelector('span').textContent=msg;
 }
 async function guardedSheetText(key, label, fetchText){
   const K='sheetRows:'+key; let prev=null;
@@ -1456,8 +1463,8 @@ function ExportBtn({ onClick }) {
 function exportCsv(aoa, filename) {
   if (window._heroExportXlsx && window.XLSX) {
     const base = filename.replace(/\.csv$/i, '');
-    exportXlsx({Sheet1: aoa}, base);
-    return;
+    try { exportXlsx({Sheet1: aoa}, base); return; }
+    catch (e) { console.warn('[Hero] Excel export failed, downloading CSV instead', e); }
   }
   const csv = '\uFEFF' + aoa.map(row =>
     row.map(v => {
@@ -6672,6 +6679,7 @@ function App({fbUser,role,presence,onSignOut,onAdminOpen,upgradeRequested,onRequ
     }
   },[visibleTabs]);
 
+  const[dumping,setDumping]=useState(false);
   const onDetailedCsv=useCallback((tabName,month)=>{
     const suffix=month?month.replace(/[^a-z0-9]/gi,'_'):'AllMonths';
     const zf=filters.zones,af=filters.aos;
@@ -6806,6 +6814,14 @@ function App({fbUser,role,presence,onSignOut,onAdminOpen,upgradeRequested,onRequ
             color:l1vMode?'#9A3412':'rgba(255,255,255,.9)',
             whiteSpace:'nowrap'}},
           (l1vMode?'✓ ':'')+'L1 Verified'
+        ),
+        (role==='admin'||role==='full')&&ce('button',{disabled:dumping,
+          title:'Download every lead (all months, current filters) as one Excel file',
+          onClick:()=>{setDumping(true);setTimeout(()=>{try{onDetailedCsv('Full_Dump',null);}finally{setDumping(false);}},50);},
+          style:{flexShrink:0,padding:'4px 14px',fontSize:10,fontWeight:700,fontFamily:'inherit',
+            border:'2px solid rgba(255,255,255,.45)',borderRadius:18,cursor:dumping?'wait':'pointer',
+            background:'#fff',color:'#9A3412',whiteSpace:'nowrap',opacity:dumping?.7:1}},
+          dumping?'Preparing…':'↓ Excel Dump'
         ),
         ce('div',{style:{borderLeft:'1px solid rgba(255,255,255,.25)',paddingLeft:10,marginLeft:4,flexShrink:0}},
           ce(PresenceStrip,{presence,fbUser,role,onSignOut,onAdminOpen})
